@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+message: If you use ribline or its pretrained models in your research, please cite the following paper.
+title: 'ribline: Hybrid Context Forests and Bilateral Viterbi Matching for 3D Rib Centerline Tracing in
+  CT'
+version: 0.3.1
+date-released: '2026-10-12'
+license: MIT
+repository-code: https://github.com/wq2012/ribline
+url: https://arxiv.org/abs/2610.16047
+authors:
+- &id001
+  family-names: Wang
+  given-names: Quan
+  email: quanw@google.com
+  orcid: https://orcid.org/0000-0001-5483-0243
+keywords:
+- CT imaging
+- rib centerline
+- medical image analysis
+- 3D U-Net
+- Viterbi
+preferred-citation:
+  type: article
+  title: Hybrid Context Forests and Bilateral Viterbi Matching for 3D Rib Centerline Tracing in CT
+  authors:
+  - *id001
+  journal: arXiv preprint arXiv:2610.16047
+  year: 2026
+  month: 10
+  url: https://arxiv.org/abs/2610.16047
+  identifiers:
+  - type: other
+    value: arXiv:2610.16047
+    description: arXiv e-print
