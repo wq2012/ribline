@@ -220,6 +220,55 @@ class TestDataLoading(unittest.TestCase):
         self.assertIsInstance(bundle["forest"], RibForest)
         self.assertIsInstance(bundle["unet"], RibUNet3D)
 
+    def test_mha_discovery_and_unet_resumable_and_odd_shape(self):
+        import torch
+        from ribline import RibUNet3D, resolve_subject_image_path
+
+        # .mha discovery and resolution
+        arr = np.random.randn(10, 10, 10).astype(np.float32)
+        img = sitk.GetImageFromArray(arr)
+        img.SetSpacing((2.0, 2.0, 2.0))
+        mha_path = os.path.join(self.img_dir, "meta_sub.mha")
+        sitk.WriteImage(img, mha_path)
+        self.create_dummy_centerline("meta_sub")
+
+        ds = RibDataset(self.img_dir, self.gt_dir)
+        self.assertIn("meta_sub", ds.subjects)
+        self.assertEqual(resolve_subject_image_path(self.img_dir, "meta_sub"), mha_path)
+
+        # Resumable checkpoint loading & non-multiple-of-4 tensor shapes
+        unet = RibUNet3D(in_channels=1, out_channels=1, base_filters=4)
+        resumable_path = os.path.join(self.test_dir, "unet_resumable.pth")
+        torch.save({"epoch": 3, "model_state_dict": unet.state_dict()}, resumable_path)
+        loaded = RibUNet3D.load(resumable_path, map_location="cpu")
+        self.assertEqual(next(loaded.parameters()).device, torch.device("cpu"))
+        out = loaded.predict_proba(torch.randn(1, 1, 18, 20, 22))
+        self.assertEqual(tuple(out.shape), (1, 1, 18, 20, 22))
+
+    def test_ribline_pipeline_end_to_end_unet_mode(self):
+        import torch
+        from ribline import RibCageStatisticalAtlas, RibLinePipeline, RibUNet3D
+
+        hub_dir = os.path.join(self.test_dir, "pipe_hub")
+        os.makedirs(hub_dir, exist_ok=True)
+        RibCageStatisticalAtlas().save(os.path.join(hub_dir, "rib_atlas.joblib"))
+        unet = RibUNet3D(in_channels=1, out_channels=1, base_filters=4)
+        torch.save(unet.state_dict(), os.path.join(hub_dir, "rib_unet_3d.pth"))
+        with open(os.path.join(hub_dir, "train_config_unet.json"), "w") as f:
+            f.write('{"model_config": {"base_filters": 4}}')
+
+        pipe = RibLinePipeline.from_pretrained(
+            "wq2012/ribline-3d-unet", local_dir=hub_dir, device="cpu", mode="unet"
+        )
+        ct = np.full((32, 32, 32), -900.0, dtype=np.float32)
+        ct[4:28, 6:26, 6:26] = 40.0
+        img = sitk.GetImageFromArray(ct)
+        img.SetSpacing((2.0, 2.0, 2.0))
+        res = pipe.predict_with_metadata(img, refine=False)
+        self.assertIn("ribs", res)
+        self.assertIn("frame", res)
+        self.assertEqual(res["prob"].shape, (32, 32, 32))
+
 
 if __name__ == '__main__':
     unittest.main()

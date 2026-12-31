@@ -68,11 +68,13 @@ class RibUNet(nn.Module):
         
         # Decoder
         u2 = self.up2(b)
-        # Center crop if needed? Assuming padding=same, so shapes usually match if input is multiple of 16
-        # Torch cat along channel dim (1)
+        if u2.shape[2:] != e2.shape[2:]:
+            u2 = F.interpolate(u2, size=e2.shape[2:], mode="trilinear", align_corners=False)
         d2 = self.dec2(torch.cat([u2, e2], dim=1))
         
         u1 = self.up1(d2)
+        if u1.shape[2:] != e1.shape[2:]:
+            u1 = F.interpolate(u1, size=e1.shape[2:], mode="trilinear", align_corners=False)
         d1 = self.dec1(torch.cat([u1, e1], dim=1))
         
         logits = self.final_conv(d1)
@@ -88,12 +90,19 @@ class RibUNet(nn.Module):
 
     @classmethod
     def load(cls, filepath, map_location="cpu"):
-        state_dict = torch.load(filepath, map_location=map_location)
+        try:
+            state_dict = torch.load(filepath, map_location=map_location, weights_only=True)
+        except Exception:
+            state_dict = torch.load(filepath, map_location=map_location, weights_only=False)
+        if isinstance(state_dict, dict) and "model_state_dict" in state_dict:
+            state_dict = state_dict["model_state_dict"]
         in_c = state_dict["enc1.conv1.weight"].shape[1] if "enc1.conv1.weight" in state_dict else 1
         base_f = state_dict["enc1.conv1.weight"].shape[0] if "enc1.conv1.weight" in state_dict else 16
         out_c = state_dict["final_conv.weight"].shape[0] if "final_conv.weight" in state_dict else 1
         model = cls(in_channels=in_c, out_channels=out_c, base_filters=base_f)
         model.load_state_dict(state_dict)
+        if isinstance(map_location, (str, torch.device)):
+            model = model.to(map_location)
         model.eval()
         return model
 

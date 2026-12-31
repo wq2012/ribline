@@ -10,13 +10,34 @@ from tqdm import tqdm
 from ribline.data.image_reader import load_image, resolve_subject_image_path
 from ribline.model.unet.model import RibUNet
 
-def sliding_window_inference(model, image_arr, patch_size=(64, 64, 64), stride=(48, 48, 48), batch_size=2):
+def _resolve_torch_device(device=None):
+    if device is None or device == "auto":
+        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    return torch.device(device)
+
+
+def sliding_window_inference(
+    model,
+    image_arr,
+    patch_size=(64, 64, 64),
+    stride=(48, 48, 48),
+    batch_size=2,
+    device=None,
+):
     """
     Performs sliding window inference on a 3D volume.
     Automatically zero-pads volumes smaller than ``patch_size`` along any axis
     and crops the output probability map back to the original shape.
     """
     model.eval()
+    if device is None:
+        try:
+            model_device = next(model.parameters()).device
+        except StopIteration:
+            model_device = torch.device("cpu")
+    else:
+        model_device = _resolve_torch_device(device)
+        model = model.to(model_device)
 
     orig_z, orig_y, orig_x = image_arr.shape
     pz, py, px = patch_size
@@ -78,11 +99,11 @@ def sliding_window_inference(model, image_arr, patch_size=(64, 64, 64), stride=(
             batch_coords = coords[i:i+batch_size]
 
             # Stack: (B, 1, D, H, W)
-            input_tensor = torch.stack(batch_patches)
+            input_tensor = torch.stack(batch_patches).to(model_device)
 
             # Forward
             logits = model(input_tensor)
-            probs = torch.sigmoid(logits) # (B, 1, D, H, W)
+            probs = torch.sigmoid(logits).detach().cpu() # (B, 1, D, H, W)
 
             for j, (z, y, x) in enumerate(batch_coords):
                 prob_patch = probs[j, 0, :, :, :]
@@ -94,7 +115,7 @@ def sliding_window_inference(model, image_arr, patch_size=(64, 64, 64), stride=(
     return avg_prob[:orig_z, :orig_y, :orig_x].numpy()
 
 def run_inference(config_path, checkpoint_path, output_dir=None, split="val",
-                  subjects=None, skip_existing=False):
+                  subjects=None, skip_existing=False, device="cpu"):
     """Runs sliding-window 3D U-Net inference and writes ``<subject>_prob.nii.gz`` maps.
 
     Note on preprocessing: the network input is a per-volume z-score of the *raw*
@@ -129,14 +150,10 @@ def run_inference(config_path, checkpoint_path, output_dir=None, split="val",
     os.makedirs(output_dir, exist_ok=True)
     
     # Load Model
-    model = RibUNet(in_channels=1, out_channels=1, base_filters=16)
-    # Checkpoint
+    resolved_device = _resolve_torch_device(device)
     if os.path.exists(checkpoint_path):
-        state_dict = torch.load(checkpoint_path, map_location='cpu')
-        if isinstance(state_dict, dict) and 'model_state_dict' in state_dict:
-            state_dict = state_dict['model_state_dict']
-        model.load_state_dict(state_dict)
-        print(f"Loaded model from {checkpoint_path}")
+        model = RibUNet.load(checkpoint_path, map_location=resolved_device)
+        print(f"Loaded model from {checkpoint_path} on {resolved_device}")
     else:
         print(f"Error: Checkpoint {checkpoint_path} not found.")
         return
@@ -156,7 +173,7 @@ def run_inference(config_path, checkpoint_path, output_dir=None, split="val",
         img_arr = sitk.GetArrayFromImage(image).astype(np.float32)
         
         # Inference
-        prob_arr = sliding_window_inference(model, img_arr)
+        prob_arr = sliding_window_inference(model, img_arr, device=resolved_device)
         
         # Save
         prob_img = sitk.GetImageFromArray(prob_arr)
@@ -176,6 +193,7 @@ if __name__ == "__main__":
     parser.add_argument("--subjects", type=str, default=None,
                         help="Optional text file with one subject ID per line")
     parser.add_argument("--skip-existing", action="store_true")
+    parser.add_argument("--device", type=str, default="auto", help="Torch device: auto, cpu, cuda, mps")
     
     args = parser.parse_args()
     subj = None
@@ -183,4 +201,4 @@ if __name__ == "__main__":
         subj = [l.strip() for l in open(args.subjects) if l.strip()]
     
     run_inference(args.config, args.checkpoint, args.output, split=args.split,
-                  subjects=subj, skip_existing=args.skip_existing)
+                  subjects=subj, skip_existing=args.skip_existing, device=args.device)

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ribline"
-version = "0.3.1"
+version = "0.3.2"
 description = "Hybrid Semantic Context Forests, 3D U-Net, and Kyphosis-Aware Deformable Topology Matching for 3D Rib Centerline Tracing and Anatomical Labeling"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -30,12 +30,12 @@ dependencies = [
     "networkx",
     "tqdm",
     "huggingface_hub>=0.20.0",
-    "torch>=2.0.0",
 ]
 
 [project.optional-dependencies]
 torch = ["torch>=2.0.0"]
-dev = ["build", "twine"]
+all = ["torch>=2.0.0"]
+dev = ["build", "twine", "torch>=2.0.0"]
 
 [project.scripts]
 ribline-sota = "ribline.pipeline.pipeline_sota:main"

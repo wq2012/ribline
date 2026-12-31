@@ -77,8 +77,13 @@ def train(config_path, resume_path=None):
     
     train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=num_workers)
     
-    # Model
-    model = RibUNet(in_channels=1, out_channels=1, base_filters=base_filters)
+    # Model & Device
+    req_device = train_cfg.get('device', 'auto')
+    if req_device == 'auto':
+        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    else:
+        device = torch.device(req_device)
+    model = RibUNet(in_channels=1, out_channels=1, base_filters=base_filters).to(device)
     
     # Optimization: Adam + 0.5 * soft Dice + 0.5 * BCE-with-logits
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
@@ -87,7 +92,10 @@ def train(config_path, resume_path=None):
     start_epoch = 0
     if resume_path and os.path.exists(resume_path):
         print(f"Resuming from {resume_path}")
-        state = torch.load(resume_path)
+        try:
+            state = torch.load(resume_path, map_location=device, weights_only=True)
+        except Exception:
+            state = torch.load(resume_path, map_location=device, weights_only=False)
         # Check if state is full ckp or just weights
         if 'model_state_dict' in state:
              model.load_state_dict(state['model_state_dict'])
@@ -123,7 +131,7 @@ def train(config_path, resume_path=None):
     with open(os.path.join(model_dir, "train_recipe.json"), "w") as f:
         json.dump(recipe, f, indent=2)
     
-    print(f"Starting Training on {len(train_split)} subjects (CPU Mode).")
+    print(f"Starting Training on {len(train_split)} subjects (device={device}).")
     print(f"Mask Cache: {cache_dir}")
     print(f"Recipe: {json.dumps(recipe)}")
     
@@ -134,8 +142,8 @@ def train(config_path, resume_path=None):
         
         pbar = tqdm(train_loader, desc=f"Epoch {epoch+1}/{num_epochs}")
         for batch in pbar:
-            images = batch['image']
-            masks = batch['mask']
+            images = batch['image'].to(device)
+            masks = batch['mask'].to(device)
             
             # Forward
             optimizer.zero_grad()

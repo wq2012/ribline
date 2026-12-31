@@ -1,6 +1,6 @@
 """RibLine: 3D Rib Centerline Tracing and Anatomical Labeling in Medical Images."""
 
-__version__ = "0.3.1"
+__version__ = "0.3.2"
 
 from ribline.data.centerline_parser import parse_rib_xls
 from ribline.data.dataset import RibDataset
@@ -10,7 +10,7 @@ from ribline.data.image_reader import (
     read_analyze75_numpy,
     resolve_subject_image_path,
 )
-from ribline.hub import download_pretrained_models, load_pretrained_models
+from ribline.hub import RibLinePipeline, download_pretrained_models, load_pretrained_models
 from ribline.model.anatomy import (
     RibCageStatisticalAtlas,
     extract_thoracic_frame,
@@ -46,6 +46,7 @@ __all__ = [
     "read_analyze75_header",
     "read_analyze75_numpy",
     "resolve_subject_image_path",
+    "RibLinePipeline",
     "download_pretrained_models",
     "load_pretrained_models",
     "RibCageStatisticalAtlas",

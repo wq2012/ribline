@@ -123,7 +123,7 @@ def read_analyze75_numpy(path):
     
     return image
 
-SUPPORTED_IMAGE_EXTENSIONS = (".nii.gz", ".nii", ".img", ".hdr", ".mhd", ".nrrd")
+SUPPORTED_IMAGE_EXTENSIONS = (".nii.gz", ".nii", ".img", ".hdr", ".mha", ".mhd", ".nrrd")
 
 
 def strip_image_extension(filename: str):
@@ -138,7 +138,7 @@ def resolve_subject_image_path(image_dir: str, subject_id: str) -> str:
     """Resolves the path to a subject's 3D volume across supported formats.
 
     Searches for ``<subject_id>`` with extensions ``.img``, ``.hdr``, ``.nii.gz``,
-    ``.nii``, ``.mhd``, and ``.nrrd`` in ``image_dir``. If none exist on disk,
+    ``.nii``, ``.mha``, ``.mhd``, and ``.nrrd`` in ``image_dir``. If none exist on disk,
     returns ``os.path.join(image_dir, f"{subject_id}.img")`` as fallback path.
     """
     if os.path.isfile(subject_id):
@@ -147,7 +147,7 @@ def resolve_subject_image_path(image_dir: str, subject_id: str) -> str:
         direct = os.path.join(image_dir, subject_id)
         if os.path.isfile(direct):
             return direct
-        for ext in (".img", ".hdr", ".nii.gz", ".nii", ".mhd", ".nrrd"):
+        for ext in (".img", ".hdr", ".nii.gz", ".nii", ".mha", ".mhd", ".nrrd"):
             cand = os.path.join(image_dir, f"{subject_id}{ext}")
             if os.path.exists(cand):
                 return cand

@@ -147,9 +147,17 @@ def correct_labels(gt_path, pred_path, save_path):
     save_gt_df(new_df, save_path)
 
 def main():
-    gt_dir = "Rib/Data/Centerlines_GT"
-    corrected_dir = "Rib/Data/Centerlines_GT_corrected"
-    pred_dir = "Rib/experiments/sota/test_integration/centerlines"
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Development-time GT shift diagnostic (no-op on SCR).")
+    ap.add_argument("--gt-dir", default="data/Centerlines_GT")
+    ap.add_argument("--out-dir", default="data/Centerlines_GT_corrected")
+    ap.add_argument("--pred-dir", default="experiments/sota/test_integration/centerlines")
+    args = ap.parse_args()
+
+    gt_dir = args.gt_dir
+    corrected_dir = args.out_dir
+    pred_dir = args.pred_dir
     
     os.makedirs(corrected_dir, exist_ok=True)
     

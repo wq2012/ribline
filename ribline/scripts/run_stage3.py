@@ -156,11 +156,17 @@ def main():
         match_tol_mm=args.match_tol_mm,
     )
     if target_json:
-        src_eval = os.path.join(out_dir, "evaluation_results_sota.json")
+        src_eval = os.path.join(out_dir, "sota_evaluation_metrics.json")
         if os.path.exists(src_eval) and os.path.abspath(src_eval) != os.path.abspath(target_json):
             import shutil
             os.makedirs(os.path.dirname(os.path.abspath(target_json)) or ".", exist_ok=True)
             shutil.copyfile(src_eval, target_json)
+            print(f"Saved Stage-3 evaluation metrics to {target_json}")
+        elif not args.gt_dir:
+            print(
+                f"Warning: --out ended with .json ({target_json}) but --gt-dir was not provided, "
+                f"so no evaluation JSON was generated (centerlines written to {out_dir})."
+            )
 
 
 if __name__ == "__main__":

@@ -12,7 +12,6 @@ Can be invoked with a JSON config file or with explicit command-line flags::
 import argparse
 import json
 import os
-import tempfile
 
 from ribline.pipeline.train import train
 

@@ -9,4 +9,5 @@ SimpleITK
 networkx
 tqdm
 huggingface_hub>=0.20.0
+# Optional (required for 3D U-Net / Hybrid detector; omit for CPU-only Anatomical SCF):
 torch>=2.0.0

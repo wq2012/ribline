@@ -18,7 +18,7 @@ metrics:
 
 # ribline-3d-ct-centerline: Pretrained Semantic Context Forests, 3D U-Net and Statistical Rib Cage Atlas
 
-Official checkpoints for **[ribline](https://github.com/wq2012/ribline)** (v0.3.0), a hybrid machine-learning / deformable-topology pipeline for automatic 3D rib centerline extraction and anatomical numbering (`R01..R12, L01..L12`) in thoracic CT, described in **[Hybrid Context Forests and Bilateral Viterbi Matching for 3D Rib Centerline Tracing in CT](https://arxiv.org/abs/2610.16047)** ([PDF](https://arxiv.org/pdf/2610.16047)) and part of the **[ribline Hugging Face Collection](https://huggingface.co/collections/wq2012/ribline)**:
+Official checkpoints for **[ribline](https://github.com/wq2012/ribline)** (v0.3.2), a hybrid machine-learning / deformable-topology pipeline for automatic 3D rib centerline extraction and anatomical numbering (`R01..R12, L01..L12`) in thoracic CT, described in **[Hybrid Context Forests and Bilateral Viterbi Matching for 3D Rib Centerline Tracing in CT](https://arxiv.org/abs/2610.16047)** ([PDF](https://arxiv.org/pdf/2610.16047)) and part of the **[ribline Hugging Face Collection](https://huggingface.co/collections/wq2012/ribline)**:
 
 | Hugging Face Repository | Model Variant | 12-Scan LCD (mm) | 12-Scan Acc (%) | 5-Fold CV LCD (mm) | 5-Fold CV Acc (%) |
 | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -84,10 +84,22 @@ On the unmodified ground truth (285 ribs): 2.08 +/- 0.46 mm, 96.8 % (276/285). A
 
 ## Quick start
 
+Install `ribline` (`pip install "ribline[torch]"` for Hybrid / 3D U-Net, or `pip install ribline` for CPU-only Anatomical SCF). Note: loading the serialized `scikit-learn` Random Forest checkpoints (`rib_forest_*.joblib`) requires `scikit-learn==1.8.0` (Python >= 3.11); `rib_unet_3d.pth` and `rib_atlas.joblib` load across Python >= 3.8.
+
+```python
+from ribline import RibLinePipeline
+
+# End-to-end Stage 1-3 inference (automatically downloads checkpoints from Hugging Face)
+pipe = RibLinePipeline.from_pretrained("wq2012/ribline-3d-ct-centerline", device="cpu")
+ribs = pipe.predict("path/to/thoracic_ct.nii.gz")
+print(sorted(ribs.keys()))  # ['L01', ..., 'L12', 'R01', ..., 'R12']
+```
+
+Or download and inspect individual model components directly:
+
 ```python
 from ribline import load_pretrained_models
 
-# Automatically downloads and instantiates the 24-rib atlas, Anatomical SCF, and 3D U-Net
 models = load_pretrained_models("wq2012/ribline-3d-ct-centerline", device="cpu")
 atlas = models["atlas"]
 rf_anat = models["forest"]

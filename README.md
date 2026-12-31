@@ -8,7 +8,9 @@
 
 **ribline** is an open-source Python library for automatic 3D rib centerline extraction, anatomical rib numbering (`R01..R12, L01..L12`) and sub-voxel refinement in thoracic CT ([Wang, arXiv:2610.16047](#citation)). It combines a lung-apex / vertebral-midline thoracic coordinate frame, a hybrid voxel detector (anatomically anchored Semantic Context Forest + lightweight 3D U-Net), and a global labeling stage (bilateral Viterbi dynamic programming + `RibSnake` refinement). It re-implements and extends ideas from learning-based deformable template matching ([Wu et al., CVPR 2012](#citation)) and Semantic Context Forests ([Wang et al., MICCAI MCV 2013](#citation)). [[arXiv](https://arxiv.org/abs/2610.16047)] [[PDF](https://arxiv.org/pdf/2610.16047)] [[Hugging Face collection](https://huggingface.co/collections/wq2012/ribline)]
 
-> **Version 0.3.1 (revision).** This release fixes the metric definitions (symmetric 10 mm labeling criterion, 50 mm penalty for missed ribs, precision / false positives, `nan` instead of a default 1.0 for undefined groups), ships the U-Net checkpoint that actually produced the reported probability maps, makes the training scripts config-faithful, adds reproducible atlas / ablation / statistics / 5-fold cross-validation scripts and Hugging Face Hub loaders, fixes one merged-rib annotation in the public ground truth, and documents the evaluation-protocol caveats below. All numbers in this README were produced by the scripts named next to them.
+> **Version 0.3.2.** This release makes PyTorch an optional dependency (`pip install "ribline[torch]"` for full Hybrid / 3D U-Net; `pip install ribline` for lightweight CPU-only SCF + Stage 3), adds the high-level `RibLinePipeline.from_pretrained(...).predict(...)` end-to-end API, fixes GPU/MPS device placement and resumable checkpoint loading in `RibUNet3D` and `sliding_window_inference`, eliminates per-subject forest reloading in `infer_anatomical_scf`, adds `.mha` discovery, fixes `run_stage3 --out <file>.json` report export, and keeps all metric definitions, checkpoints, and reproduction scripts synchronized with [arXiv:2610.16047](https://arxiv.org/abs/2610.16047).
+
+![RibLine 3-Stage Hybrid Architecture](resources/fig_pipeline.png)
 
 | Component | **ribline** |
 | :--- | :--- |
@@ -39,11 +41,19 @@
 
 ## Installation
 
+For lightweight CPU-only Anatomically Anchored SCF + Stage-3 tracing (no PyTorch required):
+
 ```bash
 pip install ribline
 ```
 
-or for development with PyTorch support:
+For the full Hybrid SCF + 3D U-Net pipeline (recommended):
+
+```bash
+pip install "ribline[torch]"
+```
+
+Or for local development:
 
 ```bash
 git clone https://github.com/wq2012/ribline.git
@@ -51,6 +61,8 @@ cd ribline
 pip install -e ".[torch]"
 python run_tests.py
 ```
+
+> **Checkpoint compatibility note:** The serialized `scikit-learn` Random Forest checkpoints (`rib_forest_*.joblib`) on Hugging Face were saved with `scikit-learn==1.8.0` (which requires Python >= 3.11). The 3D U-Net checkpoint (`rib_unet_3d.pth`) and 24-rib statistical atlas (`rib_atlas.joblib`) load across Python >= 3.8.
 
 ---
 
@@ -92,16 +104,25 @@ All pretrained checkpoints were trained on the 47 annotated training scans only 
 
 ## Usage
 
-### Hugging Face Hub Quick Start
+### Hugging Face Hub Quick Start (End-to-End)
+
+```python
+from ribline import RibLinePipeline
+
+# Downloads checkpoints from Hugging Face and runs Stages 1-3 in a single call
+# Use mode="scf" (or repo_id="wq2012/ribline-anatomical-scf") for CPU-only without PyTorch
+pipe = RibLinePipeline.from_pretrained("wq2012/ribline-3d-ct-centerline", device="cpu")
+ribs = pipe.predict("data/vol2mm/pet_ct_bc__eh_Anonymous_0004.hdr")
+print(sorted(ribs.keys()))  # ['L01', ..., 'L12', 'R01', ..., 'R12']
+```
+
+Or download and inspect individual model objects directly:
 
 ```python
 from ribline import load_pretrained_models
 
-# Downloads and instantiates the 24-rib statistical atlas, Anatomical SCF, and 3D U-Net
 models = load_pretrained_models("wq2012/ribline-3d-ct-centerline", device="cpu")
-atlas = models["atlas"]
-scf_forest = models["forest"]
-unet = models["unet"]
+atlas, scf_forest, unet = models["atlas"], models["forest"], models["unet"]
 ```
 
 ### Python API
@@ -144,21 +165,21 @@ python -m ribline.scripts.build_atlas --image-dir data/vol2mm --gt-dir data/Cent
 
 # 2. Train the Anatomically Anchored SCF and the 3D U-Net
 python -m ribline.scripts.train_anatomical_scf --image-dir data/vol2mm --gt-dir data/Centerlines_GT_fixed \
-    --split split.json --out-dir pretrained_models
+    --split split.json --out pretrained_models/rib_forest_anatomical.joblib
 python -m ribline.scripts.train_unet --image-dir data/vol2mm --gt-dir data/Centerlines_GT_fixed \
     --split split.json --epochs 20 --out pretrained_models/rib_unet_3d.pth
 # (or from a JSON config: python -m ribline.pipeline.train_unet --config experiments/sota/full_config.json)
 
-# 3. Detector probability maps (any split: val | train | all)
+# 3. Detector probability maps (any split: val | train | all; --device auto|cpu|cuda for U-Net)
 python -m ribline.scripts.infer_anatomical_scf --model pretrained_models/rib_forest_anatomical.joblib \
     --image-dir data/vol2mm --split split.json --out-dir predictions/scf_anatomical
 python -m ribline.scripts.infer_unet --model pretrained_models/rib_unet_3d.pth \
-    --image-dir data/vol2mm --split split.json --out-dir predictions/unet
+    --image-dir data/vol2mm --split split.json --out-dir predictions/unet --device auto
 
 # 4. Stage 3 (hybrid fusion, bilateral Viterbi DP, RibSnake)
 python -m ribline.scripts.run_stage3 --unet-probs predictions/unet --scf-probs predictions/scf_anatomical \
     --atlas pretrained_models/rib_atlas.joblib --image-dir data/vol2mm --gt-dir data/Centerlines_GT_fixed \
-    --split split.json --out pretrained_models/benchmark_val12_fixed_gt.json
+    --split split.json --out predictions/stage3_val12_eval.json
 # (or via console entry point: ribline-sota --prob-dir predictions/unet --rf-prob-dir predictions/scf_anatomical ...)
 
 # 5. Scoring with bootstrap CIs and paired Wilcoxon tests, plus 5-fold cross-validation
@@ -216,6 +237,8 @@ Source: `experiments/rebuttal/ablation_val12/benchmark.json` (= `pretrained_mode
 | **Hybrid + full Stage 3 (ours)** | **2.05 +/- 0.48** | [1.80, 2.33] | **1.91** | **0.886 / 0.945** | **97.2 %** | **91.7 %** | **97.5 %** | **100.0 %** | **97.2 %** | **100.0 % (0)** | **0.068** |
 
 Paired Wilcoxon tests, ours vs. "Hybrid + Viterbi": LCD p = 0.009, NLD p = 0.0005, labeled clDice@3 mm p = 0.20, accuracy p = 0.50 (not significant on 12 subjects). Ours vs. "3D U-Net + Stage 3": LCD p = 0.001, accuracy p = 0.008.
+
+![3D Rib Centerline Tracing and Labeling Comparison](resources/fig_3d_centerlines.png)
 
 ### Per-subject results of the full pipeline
 
@@ -294,7 +317,7 @@ Wu et al. 2012 report 89.5 - 95.9 % labeling accuracy on an SCR cohort, Lenga et
 | Atlas | `python -m ribline.scripts.build_atlas ...` |
 | Frozen Stage 3 on the 47 training scans | `experiments/rebuttal/run_train47.py` |
 | 5-fold cross-validation | `experiments/rebuttal/cv_fold.py {0..4}` |
-| Unit tests (25, incl. corrected metrics, multi-format I/O, and CLI entry points) | `python run_tests.py` |
+| Unit tests (28, incl. corrected metrics, multi-format I/O, pipeline API, and CLI entry points) | `python run_tests.py` |
 
 ---
 

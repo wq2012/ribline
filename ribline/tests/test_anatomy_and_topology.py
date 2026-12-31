@@ -311,6 +311,67 @@ class TestAnatomyAndTopology(unittest.TestCase):
             for flag in flags:
                 self.assertIn(flag, proc.stdout, f"Flag {flag} missing from {mod} --help")
 
+    def test_run_stage3_out_json_export(self):
+        import subprocess
+        import sys
+        import SimpleITK as sitk
+
+        ct, prob_vol, ribs, spacing, origin = self._make_synthetic_thorax()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            img_dir = os.path.join(tmpdir, "vol2mm")
+            prob_dir = os.path.join(tmpdir, "probs")
+            gt_dir = os.path.join(tmpdir, "gt")
+            os.makedirs(img_dir)
+            os.makedirs(prob_dir)
+            os.makedirs(gt_dir)
+
+            img = sitk.GetImageFromArray(ct)
+            img.SetSpacing(spacing)
+            img.SetOrigin(origin)
+            sitk.WriteImage(img, os.path.join(img_dir, "syn01.nii.gz"))
+
+            pimg = sitk.GetImageFromArray(prob_vol)
+            pimg.SetSpacing(spacing)
+            pimg.SetOrigin(origin)
+            sitk.WriteImage(pimg, os.path.join(prob_dir, "syn01_prob.nii.gz"))
+
+            with open(os.path.join(gt_dir, "syn01_interp.xls"), "w") as f:
+                for rname, pts in ribs.items():
+                    for pt in pts:
+                        f.write(f"{rname}\t{pt[0]:.3f}\t{pt[1]:.3f}\t{pt[2]:.3f}\n")
+
+            atlas_path = os.path.join(tmpdir, "atlas.joblib")
+            frame = extract_thoracic_frame(ct, spacing=spacing, origin=origin)
+            RibCageStatisticalAtlas().fit([(frame, ribs)]).save(atlas_path)
+
+            out_json = os.path.join(tmpdir, "stage3_eval.json")
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "ribline.scripts.run_stage3",
+                    "--unet-probs",
+                    prob_dir,
+                    "--image-dir",
+                    img_dir,
+                    "--gt-dir",
+                    gt_dir,
+                    "--atlas",
+                    atlas_path,
+                    "--no-refine",
+                    "--out",
+                    out_json,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, f"run_stage3 failed: {proc.stderr}")
+            self.assertTrue(os.path.exists(out_json), "Expected --out JSON report to be written")
+            with open(out_json, "r") as f:
+                report = json.load(f)
+            self.assertIn("syn01", report)
+
 
 if __name__ == "__main__":
     unittest.main()

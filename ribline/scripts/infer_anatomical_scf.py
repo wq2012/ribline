@@ -49,9 +49,13 @@ def infer_single_volume(
     checkpoint_path: str,
     output_path: str,
     feature_config_path: str = None,
+    clf: RibForest = None,
+    extractor: FeatureExtractor = None,
 ):
-    clf = RibForest.load(checkpoint_path)
-    extractor = _load_extractor(feature_config_path, checkpoint_path)
+    if clf is None:
+        clf = RibForest.load(checkpoint_path)
+    if extractor is None:
+        extractor = _load_extractor(feature_config_path, checkpoint_path)
     image = load_image(input_path)
     ct_arr = sitk.GetArrayFromImage(image).astype(np.float32)
     frame = extract_thoracic_frame(
@@ -87,7 +91,7 @@ def main():
         default=None,
         help="Optional path to feature_config_anatomical.json",
     )
-    ap.add_argument("--atlas", default=None, help="Optional path to rib_atlas.joblib")
+    ap.add_argument("--atlas", default=None, help="Deprecated/unused (kept for CLI compatibility)")
     ap.add_argument("--output", "--out", dest="output", default=None, help="Output file path (single volume) or directory")
     ap.add_argument("--output-dir", "--out-dir", dest="output_dir", default=None, help="Output directory for <subject>_prob.nii.gz maps")
     ap.add_argument("--split", default=None, help="Path to split.json or partition name (val|train|all)")
@@ -145,7 +149,14 @@ def main():
         img_path = resolve_subject_image_path(args.image_dir, sid)
         if not os.path.exists(img_path):
             continue
-        infer_single_volume(img_path, args.checkpoint, out_path, args.feature_config)
+        infer_single_volume(
+            img_path,
+            args.checkpoint,
+            out_path,
+            args.feature_config,
+            clf=clf,
+            extractor=extractor,
+        )
 
 
 if __name__ == "__main__":
