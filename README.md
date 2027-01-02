@@ -81,7 +81,7 @@ The package supports the **Siemens Corporate Research (SCR) 3D thoracic CT rib c
 
 All pretrained checkpoints were trained on the 47 annotated training scans only and are published on Hugging Face in the **[ribline collection](https://huggingface.co/collections/wq2012/ribline)**:
 
-| Hugging Face Repository | Model Variant | 12-Scan LCD (mm) | 12-Scan Acc (%) | 5-Fold CV LCD (mm) | 5-Fold CV Acc (%) |
+| Hugging Face Repository | Model Variant | 12-Scan LCD (mm) ⬇️ | 12-Scan Acc (%) ⬆️ | 5-Fold CV LCD (mm) ⬇️ | 5-Fold CV Acc (%) ⬆️ |
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | [`wq2012/ribline-3d-ct-centerline`](https://huggingface.co/wq2012/ribline-3d-ct-centerline) | **Hybrid SCF + 3D U-Net + Stage 3 (Full Suite)** | **2.05 +/- 0.48** | **97.2 %** | **3.64 +/- 3.90** | **91.8 %** |
 | [`wq2012/ribline-anatomical-scf`](https://huggingface.co/wq2012/ribline-anatomical-scf) | **Anatomically Anchored SCF + Stage 3 (CPU-only)** | 2.88 +/- 1.32 | 95.1 % | 5.28 +/- 4.62 | 86.9 % |
@@ -94,7 +94,7 @@ All pretrained checkpoints were trained on the 47 annotated training scans only 
 | :--- | :--- | :--- |
 | `rib_forest_pass1.joblib` + `feature_config_pass1.json` | Pass-1 forest | 120 trees, unlimited depth, 228 features: raw intensity, per scale (1, 2, 4 mm) smoothed intensity, gradient magnitude, 6 second derivatives, Laplacian (28), plus 200 RSID pairs with offsets in [-20, 20] voxels (+/-40 mm). Trained with random rigid augmentation. |
 | `rib_forest_pass2.joblib` + `feature_config_img.json` + `feature_config_ctx.json` | Pass-2 auto-context forest | 100 trees, 306 features = the 228 Pass-1 features + 28 multi-scale features of the Pass-1 probability map + 50 random-shift probability differences with offsets in [-40, 40] voxels (+/-80 mm). |
-| `rib_forest_anatomical.joblib` + `feature_config_anatomical.json` | Anatomically anchored SCF | 150 trees, depth 24, 286 features: HU-standardized input, the 28 differential features, a per-scale tubularity proxy from the diagonal second derivatives (no Hessian eigen-decomposition / Frangi filter), canonical coordinates `|u|, u, v, w`, lung distance, and 250 RSID pairs in [-12, 12] voxels (+/-24 mm). |
+| `rib_forest_anatomical.joblib` + `feature_config_anatomical.json` | Anatomically anchored SCF | 150 trees, depth 24, 286 features: HU-standardized input, the 28 differential features, a per-scale tubularity proxy from the diagonal second derivatives (no Hessian eigen-decomposition / Frangi filter), canonical coordinates `abs(u), u, v, w`, lung distance, and 250 RSID pairs in [-12, 12] voxels (+/-24 mm). |
 | `rib_unet_3d.pth` | 3D U-Net | Plain 3-level U-Net (16 -> 32 -> 64, Conv-GroupNorm-ReLU x2 per level, **no residual blocks**), 339,889 parameters, 64^3 patches, loss 0.5 soft-Dice + 0.5 BCE, Adam 1e-3, batch 2, 8 patches per scan per epoch, 20 epochs, no augmentation. **This file is the epoch-20 checkpoint** (`md5 9e456ba9ff81c402a58436c666f152ef`) that produced every probability map reported below (re-inference reproduces them with max abs. difference 0). Earlier releases shipped an unrelated mid-run snapshot by mistake. Training recipe: `pretrained_models/train_config_unet.json`. |
 | `rib_atlas.joblib` | 24-rib statistical atlas | Mean canonical curves (80 points), 5-D descriptor statistics, inter-rib spacing statistics and a 15,000-point slant-correction cloud. Re-fitting with `python -m ribline.scripts.build_atlas` on the 47 training scans reproduces this file exactly. |
 | `benchmark_val12_fixed_gt.json`, `benchmark_val12_original_gt.json`, `benchmark_train47.json`, `benchmark_cv5.json` | Evaluation reports | Per-rib / per-subject metrics of all ablation rows on the 12 eval scans (fixed and unmodified GT), the 47 training scans, and the 59-scan 5-fold CV (corrected metrics, bootstrap CIs, paired tests). |
@@ -225,7 +225,7 @@ The previous release used a one-sided 8 mm criterion, dropped missed ribs from t
 
 Source: `experiments/rebuttal/ablation_val12/benchmark.json` (= `pretrained_models/benchmark_val12_fixed_gt.json`), produced by `python -m ribline.scripts.run_ablation --spec experiments/rebuttal/ablation_val12_spec.json` from the stored probability maps with the released Stage-3 code. "Z-sort" = same extraction and consolidation, candidates of each side labeled 1..12 by decreasing height, no RibSnake.
 
-| Method | LCD (mm) mean +/- SD | 95 % CI | UCD | lab. clDice 3 / 4 mm | Acc all | Acc 1st | Acc 2-11 | Acc 12th | Recall | Precision (FP) | NLD |
+| Method | LCD (mm) mean +/- SD ⬇️ | 95 % CI | UCD ⬇️ | lab. clDice 3 / 4 mm ⬆️ | Acc all ⬆️ | Acc 1st ⬆️ | Acc 2-11 ⬆️ | Acc 12th ⬆️ | Recall ⬆️ | Precision (FP) ⬆️ | NLD ⬇️ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | RF Pass-1 + Z-sort | 14.10 +/- 11.10 | [7.96, 20.46] | 3.31 | 0.548 / 0.606 | 64.3 % | 79.2 % | 62.9 % | 63.6 % | 91.3 % | 95.5 % (13) | 0.264 |
 | SCF Pass-2 + Z-sort | 21.30 +/- 13.33 | [13.79, 28.67] | 4.16 | 0.416 / 0.452 | 43.0 % | 45.8 % | 44.2 % | 27.3 % | 76.2 % | 100.0 % (0) | 0.254 |
@@ -242,7 +242,7 @@ Paired Wilcoxon tests, ours vs. "Hybrid + Viterbi": LCD p = 0.009, NLD p = 0.000
 
 ### Per-subject results of the full pipeline
 
-| Evaluation scan | GT ribs | Pred. curves | LCD (mm) | UCD (mm) | lab. clDice 3 / 4 mm | Acc all | Recall | FP | NLD | ribs failing the symmetric criterion |
+| Evaluation scan | GT ribs | Pred. curves | LCD (mm) ⬇️ | UCD (mm) ⬇️ | lab. clDice 3 / 4 mm ⬆️ | Acc all ⬆️ | Recall ⬆️ | FP ⬇️ | NLD ⬇️ | ribs failing the symmetric criterion ⬇️ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | `R3_anon_0002713245_0002` | 24 | 24 | 2.12 | 2.13 | 0.864 / 0.960 | 100.0 % | 100.0 % | 0 | 0.057 | -- |
 | `RIB_007_20091210_bone_1.5_0.6_12_38` | 24 | 24 | 1.53 | 1.45 | 0.934 / 0.960 | 100.0 % | 100.0 % | 0 | 0.057 | -- |
@@ -266,7 +266,7 @@ Sensitivity: unmodified GT (285 ribs) 2.08 +/- 0.46 mm, 96.8 % (276/285); unmodi
 
 **(a) Frozen pipeline on the 47 annotated training scans** (`experiments/rebuttal/run_train47.py` -> `experiments/rebuttal/ablation_train47/benchmark.json`; detectors in-sample, Stage-3 constants never inspected on these scans, 1,116 GT ribs):
 
-| Method | LCD (mm) | 95 % CI | UCD (mm) | lab. clDice 3 / 4 mm | Acc all | Acc 1st | Acc 2-11 | Acc 12th | Recall | Precision (FP) | NLD |
+| Method | LCD (mm) ⬇️ | 95 % CI | UCD (mm) ⬇️ | lab. clDice 3 / 4 mm ⬆️ | Acc all ⬆️ | Acc 1st ⬆️ | Acc 2-11 ⬆️ | Acc 12th ⬆️ | Recall ⬆️ | Precision (FP) ⬆️ | NLD ⬇️ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | Anatomical SCF + Stage 3 | 3.62 +/- 3.97 | [2.67, 4.91] | 2.97 | 0.830 / 0.895 | 92.4 % | 89.2 % | 92.4 % | 95.7 % | 94.8 % | 97.4 % (29) | 0.094 |
 | 3D U-Net + Stage 3 | 5.84 +/- 7.20 | [3.95, 8.03] | 2.98 | 0.785 / 0.826 | 83.9 % | 69.9 % | 86.0 % | 76.3 % | 91.6 % | 97.8 % (25) | 0.142 |
@@ -277,7 +277,7 @@ Median LCD 1.89 mm (same as on the 12 scans), 28 / 47 scans labeled perfectly, 4
 
 **(b) 5-fold cross-validation** over all 59 annotated scans (`experiments/rebuttal/cv_fold.py {0..4}` -> `experiments/rebuttal/benchmark_cv5.json`, shipped as `pretrained_models/benchmark_cv5.json`; per-fold re-fitted atlas, Anatomical SCF and 3D U-Net, frozen Stage-3 constants, 1,402 GT ribs):
 
-| Method | LCD (mm) | 95 % CI | Median LCD | UCD | lab. clDice 3 / 4 mm | Acc all | Acc 1st | Acc 2-11 | Acc 12th | Recall | Precision (FP) | NLD |
+| Method | LCD (mm) ⬇️ | 95 % CI | Median LCD ⬇️ | UCD ⬇️ | lab. clDice 3 / 4 mm ⬆️ | Acc all ⬆️ | Acc 1st ⬆️ | Acc 2-11 ⬆️ | Acc 12th ⬆️ | Recall ⬆️ | Precision (FP) ⬆️ | NLD ⬇️ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | Anatomical SCF + Stage 3 | 5.28 +/- 4.62 | [4.16, 6.56] | 3.08 | 3.44 | 0.769 / 0.840 | 86.9 % (1218/1402) | 72.6 % | 87.7 % | 93.0 % | 90.8 % | 95.3 % (67) | 0.126 |
 | 3D U-Net + Stage 3 | 7.44 +/- 8.93 | [5.31, 9.85] | 2.99 | 3.30 | 0.745 / 0.785 | 78.2 % (1097/1402) | 61.5 % | 80.9 % | 67.8 % | 87.0 % | **98.1 % (26)** | 0.170 |
