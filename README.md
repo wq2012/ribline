@@ -88,6 +88,11 @@ All pretrained checkpoints were trained on the 47 annotated training scans only 
 | [`wq2012/ribline-3d-unet`](https://huggingface.co/wq2012/ribline-3d-unet) | **Lightweight 3D U-Net + Stage 3** | 3.40 +/- 1.99 | 92.0 % | 7.44 +/- 8.93 | 78.2 % |
 | [`wq2012/ribline-scf-pass2-autocontext`](https://huggingface.co/wq2012/ribline-scf-pass2-autocontext) | **2-Pass Auto-Context SCF Baseline + Stage 3** | 9.36 +/- 10.57 | 71.0 % | -- | -- |
 
+**Quick Metrics Guide** (`⬆️` higher is better, `⬇️` lower is better; see [Evaluation Protocol](#evaluation-protocol) for full definitions):
+- **`LCD (mm) ⬇️`**: **Labeled Chamfer Distance** — mean symmetric curve distance (`0.5 × (d_p2g + d_g2p)`) between each ground-truth rib and the same-label predicted curve (`mean +/- SD` across scans; missed ribs penalized at `50 mm`).
+- **`Acc (%) ⬆️`**: **Per-rib Labeling Accuracy** — percentage of ground-truth ribs detected with the exact anatomical rib label (`1–12`, left/right) within symmetric `<= 10 mm` error.
+- **`12-Scan` vs. `5-Fold CV`**: Held-out 12-scan test split (`286` ribs) vs. out-of-sample 5-fold cross-validation across all `59` scans (`1,402` ribs).
+
 ### Checkpoint Files
 
 | File | Component | What it actually is |
